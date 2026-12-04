@@ -25,6 +25,7 @@ export default function NovaVenda() {
   const [novoPreco, setNovoPreco] = useState('')
   const [data, setData] = useState(todayISO())
   const [parcelas, setParcelas] = useState(1)
+  const [maisOpcoes, setMaisOpcoes] = useState(false)
   const [obs, setObs] = useState('')
   const [regraPadrao, setRegraPadrao] = useState<Regra | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -221,27 +222,35 @@ export default function NovaVenda() {
             <span>Total</span>
             <span>{money(total)}</span>
           </div>
-          <label htmlFor="parcelas">Pagamento</label>
-          <select id="parcelas" value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
-            <option value={1}>De uma vez</option>
-            {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
-              <option key={n} value={n}>
-                {n}x de {money(dividir(total, n)[0])}
-              </option>
-            ))}
-          </select>
           {regraPadrao && (
             <p className="detalhe">
               {parcelas > 1 ? '1ª parcela' : 'Cobrar'} em {dateBR(dataCobranca(somaMeses(mesDe(data), 1), regraDaCliente({ due_rule: cliente.due_rule ?? null, due_day: cliente.due_day ?? null }, regraPadrao)))}
               {parcelas > 1 && `, depois todo mês até a ${parcelas}ª`}.
             </p>
           )}
-          <label htmlFor="obs">
-            Observação <span className="opcional">(opcional)</span>
-          </label>
-          <input id="obs" placeholder="Ex.: entregar sábado, presente da filha…" value={obs} onChange={(e) => setObs(e.target.value)} />
-          <label htmlFor="data">Data da venda</label>
-          <input id="data" type="date" value={data} max={todayISO()} onChange={(e) => setData(e.target.value)} />
+          {!maisOpcoes ? (
+            <button className="btn contorno pequeno" onClick={() => setMaisOpcoes(true)}>
+              ➕ Parcelar, observação ou outra data
+            </button>
+          ) : (
+            <>
+              <label htmlFor="parcelas">Pagamento</label>
+              <select id="parcelas" value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
+                <option value={1}>De uma vez</option>
+                {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
+                  <option key={n} value={n}>
+                    {n}x de {money(dividir(total, n)[0])}
+                  </option>
+                ))}
+              </select>
+              <label htmlFor="obs">
+                Observação <span className="opcional">(opcional)</span>
+              </label>
+              <input id="obs" placeholder="Ex.: entregar sábado, presente da filha…" value={obs} onChange={(e) => setObs(e.target.value)} />
+              <label htmlFor="data">Data da venda</label>
+              <input id="data" type="date" value={data} max={todayISO()} onChange={(e) => setData(e.target.value)} />
+            </>
+          )}
           {erro && <p className="erro">{erro}</p>}
           <button className="btn" style={{ marginTop: 16 }} onClick={salvar} disabled={salvando}>
             {salvando ? 'Salvando…' : `Anotar na ficha · ${parcelas > 1 ? `${parcelas}x · ` : ''}${money(total)}`}

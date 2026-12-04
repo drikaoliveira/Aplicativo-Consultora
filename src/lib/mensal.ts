@@ -3,7 +3,7 @@
  * - O saldo total continua sendo a soma dos lançamentos.
  * - Cada venda vira parcelas (1 ou mais), a 1ª na data de cobrança do mês seguinte à venda.
  * - Saldo anterior: se a cliente tem "valor por mês", vence em partes desse valor;
- *   senão, vence todo de uma vez.
+ *   senão, vence todo de uma vez na data de cobrança do mês seguinte.
  * - Pagamentos abatem primeiro o que venceu antes (o que faltar soma no mês seguinte,
  *   o que sobrar adianta as próximas parcelas).
  */
@@ -115,7 +115,8 @@ export function cronograma(entries: EntryCalc[], cliente: ClienteCobranca, regra
           i++
         }
       } else {
-        out.push({ data: e.occurred_on, valor: e.amount, descricao: 'Saldo anterior' })
+        // padrão: uma parcela só, na data de cobrança do mês seguinte
+        out.push({ data: dataCobranca(somaMeses(mesDe(e.occurred_on), 1), regra), valor: e.amount, descricao: 'Saldo anterior' })
       }
     } else if (e.kind === 'estorno' && e.delta > 0) {
       // correção antiga de um pagamento: volta a dever na hora

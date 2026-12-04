@@ -39,9 +39,11 @@ describe('valor do mês', () => {
     const es = [E('1', 'venda', 240, '2026-12-03', 3), E('2', 'venda', 100, '2027-01-10', 2)]
     expect(resumoDoMes(es, cli(340), P, '2027-02').aCobrar).toBe(80 + 80 + 50)
   })
-  it('saldo anterior sem valor mensal vence todo; com valor mensal, em partes', () => {
+  it('saldo anterior sem valor mensal vence todo no mês seguinte; com valor mensal, em partes', () => {
     const es = [E('1', 'saldo_anterior', 300, '2026-11-23')]
+    expect(resumoDoMes(es, cli(300), P, '2026-11').aCobrar).toBe(0)
     expect(resumoDoMes(es, cli(300), P, '2026-12').aCobrar).toBe(300)
+    expect(cronograma(es, cli(300), P)[0].data).toBe('2026-12-07')
     const r1 = resumoDoMes(es, cli(300, 100), P, '2026-12')
     expect(r1).toMatchObject({ aCobrar: 100, proximoMes: 100 }) // cobrança de novembro (6/11) já tinha passado → 1ª parte em 07/12
   })
