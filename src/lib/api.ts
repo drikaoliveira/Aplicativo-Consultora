@@ -10,6 +10,8 @@ export function traduzErro(msg: string): string {
   if (/Invalid login credentials/i.test(msg)) return 'E-mail ou senha incorretos.'
   if (/Failed to fetch|NetworkError/i.test(msg)) return 'Sem internet. Tente de novo.'
   if (/JWT expired/i.test(msg)) return 'Sua sessão expirou. Entre de novo.'
+  if (/column .*deleted_at|deleted_at.*does not exist|row-level security.*update|0 rows|PGRST116/i.test(msg))
+    return 'A edição ainda não está ativada no banco. Peça para quem administra rodar a atualização 0003 no Supabase.'
   if (/rate limit/i.test(msg))
     return 'Muitos e-mails de troca de senha em pouco tempo. Espere cerca de 1 hora e tente de novo, ou peça para quem cadastrou definir uma senha nova.'
   if (/Email not confirmed/i.test(msg)) return 'Este e-mail ainda não foi confirmado. Peça para quem cadastrou confirmar o usuário.'
@@ -41,17 +43,19 @@ export async function saveCustomer(input: CustomerInput, id?: string): Promise<C
   return check(await supabase.from('customers').insert(clean).select().single()) as Customer
 }
 
+/** Antes da atualização 0003 do banco, a coluna deleted_at não existe: tenta sem o filtro. */
+function semColunaApagado(err: { message: string } | null): boolean {
+  return Boolean(err && /deleted_at/i.test(err.message))
+}
+
 export async function listEntries(customerId: string): Promise<Entry[]> {
-  const rows = check(
-    await supabase
-      .from('entries')
-      .select('*')
-      .eq('customer_id', customerId)
-      .order('occurred_on')
-      .order('created_at'),
-  ) as Entry[]
+  const base = () => supabase.from('entries').select('*').eq('customer_id', customerId)
+  let res = await base().is('deleted_at', null).order('occurred_on').order('created_at')
+  if (semColunaApagado(res.error)) res = await base().order('occurred_on').order('created_at')
+  const rows = check(res) as Entry[]
   return rows.map((e) => ({ ...e, amount: Number(e.amount), delta: Number(e.delta) }))
 }
+
 
 export interface SaleItem {
   product_id: string | null
@@ -110,6 +114,24 @@ export async function addOpeningBalance(customerId: string, amount: number, occu
   )
 }
 
+export interface EntryEdit {
+  amount: number
+  description: string
+  quantity: number | null
+  occurred_on: string
+  payment_method: PaymentMethod | null
+}
+
+/** Edita um lançamento; o banco recalcula o saldo e guarda o valor antigo no histórico. */
+export async function editEntry(id: string, edit: EntryEdit): Promise<void> {
+  check(await supabase.from('entries').update(edit).eq('id', id).select('id').single())
+}
+
+/** Apaga (esconde) um lançamento; o banco guarda uma cópia no histórico. */
+export async function deleteEntry(id: string): Promise<void> {
+  check(await supabase.from('entries').update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id').single())
+}
+
 export async function reverseEntry(entry: Entry, reason: string): Promise<void> {
   check(
     await supabase.from('entries').insert({
@@ -124,13 +146,12 @@ export async function reverseEntry(entry: Entry, reason: string): Promise<void> 
 
 /** Pagamentos e estornos de pagamentos no período, para "recebido no mês". */
 export async function receivedBetween(fromISO: string, toISO: string): Promise<number> {
+  const base = () =>
+    supabase.from('entries').select('delta, kind, reverses_entry_id').gte('occurred_on', fromISO).lte('occurred_on', toISO).in('kind', ['pagamento', 'estorno'])
+  let res = await base().is('deleted_at', null)
+  if (semColunaApagado(res.error)) res = await base()
   const rows = check(
-    await supabase
-      .from('entries')
-      .select('delta, kind, reverses_entry_id')
-      .gte('occurred_on', fromISO)
-      .lte('occurred_on', toISO)
-      .in('kind', ['pagamento', 'estorno']),
+    res,
   ) as { delta: number; kind: string }[]
   // pagamento: delta negativo (entrou dinheiro).
   // estorno com delta positivo = correção de um pagamento (dinheiro "sai" do recebido).

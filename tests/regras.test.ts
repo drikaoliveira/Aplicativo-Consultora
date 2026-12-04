@@ -5,6 +5,7 @@ import { codigosEstragados, detectarSeparador, guessColumns, guessColunasCliente
 import { agruparPorBairro } from '../src/lib/cobranca'
 import { adicionar, carrinhoValido, descontoCarrinho, totalCarrinho } from '../src/lib/carrinho'
 import { linhasDaFicha } from '../src/pages/Ficha'
+import { validarEdicao } from '../src/components/EditarLancamento'
 import { validarNovaSenha } from '../src/pages/TrocarSenha'
 import { juntarProdutos, traduzErro } from '../src/lib/api'
 import type { Product } from '../src/lib/types'
@@ -197,5 +198,14 @@ describe('separador do CSV', () => {
   it('aceita vírgula e tab', () => {
     expect(detectarSeparador('EAN,Descrição,Preço\n1,a,2')).toBe(',')
     expect(detectarSeparador('EAN\tDescrição\n1\ta')).toBe('\t')
+  })
+})
+
+describe('editar lançamento', () => {
+  it('valida valor, descrição e quantidade', () => {
+    expect(validarEdicao('119,90', 'Kaiak', '1', true)).toBeNull()
+    expect(validarEdicao('0', 'Kaiak', '1', true)).toMatch(/valor certo/)
+    expect(validarEdicao('10', '  ', '', false)).toMatch(/Escreva/)
+    expect(validarEdicao('10', 'Kaiak', '1,5', true)).toMatch(/inteiro/)
   })
 })

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { addOpeningBalance, getBalance, getCustomer, listEntries, reverseEntry } from '../lib/api'
+import { addOpeningBalance, getBalance, getCustomer, listEntries } from '../lib/api'
 import { dateBR, money, parseMoney, todayISO } from '../lib/format'
 import { addressText, hasAddress, mapsSearchLink } from '../lib/links'
 import { PAYMENT_LABEL, type Entry } from '../lib/types'
 import { useCarregar } from '../components/useCarregar'
 import Topo from '../components/Topo'
-import Janela from '../components/Janela'
+import EditarLancamento from '../components/EditarLancamento'
 import WhatsAppBotao from '../components/WhatsAppBotao'
 
 interface Linha extends Entry {
@@ -35,9 +35,7 @@ export default function Ficha() {
     const [cliente, entries, cadastro] = await Promise.all([getBalance(id), listEntries(id), getCustomer(id)])
     return { cliente, notas: cadastro.notes, linhas: linhasDaFicha(entries) }
   }, [id])
-  const [corrigir, setCorrigir] = useState<Linha | null>(null)
-  const [motivo, setMotivo] = useState('')
-  const [erroCorrecao, setErroCorrecao] = useState<string | null>(null)
+  const [editar, setEditar] = useState<Linha | null>(null)
   const [saldoInicial, setSaldoInicial] = useState('')
   const [erroSaldo, setErroSaldo] = useState<string | null>(null)
 
@@ -51,19 +49,6 @@ export default function Ficha() {
       recarregar()
     } catch (e) {
       setErroSaldo(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  async function confirmarCorrecao() {
-    if (!corrigir) return
-    setErroCorrecao(null)
-    try {
-      await reverseEntry(corrigir, motivo)
-      setCorrigir(null)
-      setMotivo('')
-      recarregar()
-    } catch (e) {
-      setErroCorrecao(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -143,10 +128,10 @@ export default function Ficha() {
               <tr
                 key={l.id}
                 className={(l.estornado ? 'estornado ' : '') + (l.kind === 'estorno' ? 'estorno ' : '') + (!l.estornado && l.kind !== 'estorno' ? 'tocavel' : '')}
-                onClick={() => !l.estornado && l.kind !== 'estorno' && setCorrigir(l)}
+                onClick={() => !l.estornado && l.kind !== 'estorno' && setEditar(l)}
               >
                 <td>{dateBR(l.occurred_on).slice(0, 5)}</td>
-                <td>{l.quantity ? <b>{l.quantity} </b> : null}{historico(l)}</td>
+                <td>{l.quantity ? <b>{l.quantity} </b> : null}{historico(l)}{l.edited_at ? <span className="detalhe"> ✎</span> : null}</td>
                 <td className="num debito">{l.delta > 0 ? money(l.amount).replace('R$ ', '') : ''}</td>
                 <td className="num credito">{l.delta < 0 ? money(l.amount).replace('R$ ', '') : ''}</td>
                 <td className="num">{money(l.saldo).replace('R$ ', '')}</td>
@@ -156,35 +141,16 @@ export default function Ficha() {
         </table>
         </div>
       )}
-      {linhas.length > 0 && <p className="detalhe" style={{ marginTop: 8 }}>Errou algum lançamento? Toque na linha para corrigir.</p>}
+      {linhas.length > 0 && <p className="detalhe" style={{ marginTop: 8 }}>Errou algum lançamento? Toque na linha para editar ou apagar.</p>}
 
-      <Janela aberta={Boolean(corrigir)} fechar={() => setCorrigir(null)}>
-        {corrigir && (
-          <>
-            <h2>Corrigir lançamento?</h2>
-            <p>
-              <b>{historico(corrigir)}</b> — {money(corrigir.amount)} em {dateBR(corrigir.occurred_on)}
-            </p>
-            <p className="detalhe">
-              O lançamento não é apagado: ele fica riscado na ficha e entra uma linha de correção que desfaz o valor. Depois, se precisar, lance o valor
-              certo.
-            </p>
-            <label htmlFor="motivo">
-              Motivo <span className="opcional">(opcional)</span>
-            </label>
-            <input id="motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: valor errado" />
-            {erroCorrecao && <p className="erro">{erroCorrecao}</p>}
-            <div className="pilha" style={{ marginTop: 14 }}>
-              <button className="btn perigo" onClick={confirmarCorrecao}>
-                Sim, corrigir
-              </button>
-              <button className="btn contorno" onClick={() => setCorrigir(null)}>
-                Cancelar
-              </button>
-            </div>
-          </>
-        )}
-      </Janela>
+      <EditarLancamento
+        lancamento={editar}
+        fechar={() => setEditar(null)}
+        salvo={() => {
+          setEditar(null)
+          recarregar()
+        }}
+      />
     </div>
   )
 }

@@ -12,8 +12,10 @@ repositório da CIP, em `projects/aplicativo-consultora/`.
 - **Ficha = conta corrente**, igual ao papel: cada linha é uma venda
   (débito) ou um pagamento (crédito). O saldo é sempre a soma — nunca é
   digitado.
-- **Nada é apagado.** Um lançamento errado é corrigido com um estorno: a
-  linha original fica riscada e a correção aparece na ficha.
+- **Corrigir é editar.** Tocando na linha da ficha dá para editar valor,
+  produto, quantidade, data e forma de pagamento, ou apagar o lançamento.
+  O saldo se recalcula sozinho e o valor antigo fica guardado no histórico
+  do banco (`entry_history`). Requer a migração `0003`.
 - **Cobrar este mês:** clientes com saldo agrupadas por bairro; quem está
   há mais tempo sem pagar vem primeiro. Dali: WhatsApp (mensagem editável,
   nunca enviada sozinha), "Recebi" e rota no Google Maps (até 10 paradas).

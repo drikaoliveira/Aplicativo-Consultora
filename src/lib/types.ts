@@ -55,6 +55,7 @@ export interface Entry {
   reverses_entry_id: string | null
   occurred_on: string
   created_at: string
+  edited_at?: string | null
 }
 
 /** 'catalogo' = catálogo central (Natura), igual para todas; 'pessoal' = produtos da própria consultora. */
