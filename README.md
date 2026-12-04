@@ -22,6 +22,11 @@ repositório da CIP, em `projects/aplicativo-consultora/`.
 - **Código de barras:** lê pela câmera. Se o produto está no catálogo,
   entra com nome e preço (o preço continua editável). Se não está, o app
   pede nome e preço uma vez e guarda.
+- **Valor do mês:** cada venda pode ser parcelada (1ª parcela na data de
+  cobrança do mês seguinte); o saldo antigo pode ter um "valor por mês".
+  Pagamentos abatem primeiro o que venceu antes. Data de cobrança padrão
+  (5º dia útil ou dia fixo) em Mais, e por cliente na ficha. "Próximo mês"
+  e "Já pagou o mês" tiram a cliente da cobrança do mês. Requer a migração `0004`.
 - **Dois catálogos:**
   - **Catálogo Natura (central):** um só para todas as consultoras.
     Todas leem; só administradoras importam/editam.

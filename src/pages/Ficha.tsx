@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { addOpeningBalance, getBalance, getCustomer, listEntries } from '../lib/api'
+import { addOpeningBalance, getBalance, getCustomer, getSettings, listEntries, listSkips, removeSkip, setSkip } from '../lib/api'
+import { descreverRegra, mesDe, nomeDoMes, regraDaCliente, resumoDoMes, somaMeses } from '../lib/mensal'
 import { dateBR, money, parseMoney, todayISO } from '../lib/format'
 import { addressText, hasAddress, mapsSearchLink } from '../lib/links'
 import { PAYMENT_LABEL, type Entry } from '../lib/types'
@@ -32,8 +33,18 @@ function historico(e: Entry): string {
 export default function Ficha() {
   const { id = '' } = useParams()
   const { dados, erro, carregando, recarregar } = useCarregar(async () => {
-    const [cliente, entries, cadastro] = await Promise.all([getBalance(id), listEntries(id), getCustomer(id)])
-    return { cliente, notas: cadastro.notes, linhas: linhasDaFicha(entries) }
+    const mes = mesDe(todayISO())
+    const [cliente, entries, cadastro, regraPadrao, skips] = await Promise.all([getBalance(id), listEntries(id), getCustomer(id), getSettings(), listSkips(mes)])
+    const dadosCob = { due_rule: cliente.due_rule ?? null, due_day: cliente.due_day ?? null, monthly_amount: cliente.monthly_amount ?? null, balance: cliente.balance }
+    return {
+      cliente,
+      notas: cadastro.notes,
+      linhas: linhasDaFicha(entries),
+      mes,
+      regra: regraDaCliente(dadosCob, regraPadrao),
+      resumo: resumoDoMes(entries, dadosCob, regraPadrao, mes),
+      adiado: skips.find((k) => k.customer_id === id) ?? null,
+    }
   }, [id])
   const [editar, setEditar] = useState<Linha | null>(null)
   const [saldoInicial, setSaldoInicial] = useState('')
@@ -54,7 +65,13 @@ export default function Ficha() {
 
   if (carregando && !dados) return <div className="carregando">Carregando…</div>
   if (erro || !dados) return <div className="page"><Topo titulo="Ficha" /><p className="erro">{erro}</p></div>
-  const { cliente: c, linhas, notas } = dados
+  const { cliente: c, linhas, notas, resumo, mes, regra, adiado } = dados
+
+  async function alternarAdiar(motivo: 'proximo_mes' | 'ja_pagou') {
+    if (adiado) await removeSkip(id, mes)
+    else await setSkip(id, mes, motivo)
+    recarregar()
+  }
 
   return (
     <div className="page">
@@ -82,6 +99,36 @@ export default function Ficha() {
         <div className="valor">{money(c.balance)}</div>
         {c.last_payment_on && <div className="rotulo">Último pagamento: {dateBR(c.last_payment_on)}</div>}
       </div>
+
+      {c.balance > 0 && (
+        <div className="cartao" style={{ marginBottom: 12 }}>
+          <div className="item-lista">
+            <div>
+              <div className="detalhe">Cobrar em {nomeDoMes(mes)} ({descreverRegra(regra)})</div>
+              <div className="nome" style={{ fontSize: '1.3rem' }}>{adiado ? '—' : money(resumo.aCobrar)}</div>
+              {!adiado && resumo.atrasado > 0 && <div className="detalhe">inclui {money(resumo.atrasado)} de meses anteriores</div>}
+              {adiado && <div className="detalhe">{adiado.reason === 'ja_pagou' ? 'Marcada: já pagou o mês' : 'Marcada: cobrar no próximo mês'}</div>}
+            </div>
+            <div className="direita detalhe">
+              {nomeDoMes(somaMeses(mes, 1))}
+              <br />
+              <b>+ {money(resumo.proximoMes)}</b>
+            </div>
+          </div>
+          <div className="linha" style={{ marginTop: 8 }}>
+            {adiado ? (
+              <button className="btn contorno pequeno" onClick={() => alternarAdiar('proximo_mes')}>
+                Voltar para a cobrança deste mês
+              </button>
+            ) : (
+              <>
+                <button className="btn contorno pequeno" onClick={() => alternarAdiar('proximo_mes')}>⏭ Próximo mês</button>
+                <button className="btn contorno pequeno" onClick={() => alternarAdiar('ja_pagou')}>✓ Já pagou o mês</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grade">
         <Link className="btn" to={`/venda?cliente=${c.id}`}>
@@ -131,7 +178,11 @@ export default function Ficha() {
                 onClick={() => !l.estornado && l.kind !== 'estorno' && setEditar(l)}
               >
                 <td>{dateBR(l.occurred_on).slice(0, 5)}</td>
-                <td>{l.quantity ? <b>{l.quantity} </b> : null}{historico(l)}{l.edited_at ? <span className="detalhe"> ✎</span> : null}</td>
+                <td>{l.quantity ? <b>{l.quantity} </b> : null}{historico(l)}
+                  {l.installments && l.installments > 1 ? <span className="etiqueta amarela" style={{ marginLeft: 4 }}>{l.installments}x</span> : null}
+                  {l.edited_at ? <span className="detalhe"> ✎</span> : null}
+                  {l.notes ? <div className="detalhe">📝 {l.notes}</div> : null}
+                </td>
                 <td className="num debito">{l.delta > 0 ? money(l.amount).replace('R$ ', '') : ''}</td>
                 <td className="num credito">{l.delta < 0 ? money(l.amount).replace('R$ ', '') : ''}</td>
                 <td className="num">{money(l.saldo).replace('R$ ', '')}</td>

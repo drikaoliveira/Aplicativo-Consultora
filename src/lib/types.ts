@@ -21,6 +21,9 @@ export interface Customer {
   reference: string | null
   notes: string | null
   active: boolean
+  due_rule?: 'dia' | 'dia_util' | null
+  due_day?: number | null
+  monthly_amount?: number | null
 }
 
 export interface CustomerBalance {
@@ -35,6 +38,9 @@ export interface CustomerBalance {
   reference: string | null
   active: boolean
   balance: number
+  due_rule?: 'dia' | 'dia_util' | null
+  due_day?: number | null
+  monthly_amount?: number | null
   last_payment_on: string | null
   last_entry_on: string | null
   first_debit_on: string | null
@@ -56,6 +62,8 @@ export interface Entry {
   occurred_on: string
   created_at: string
   edited_at?: string | null
+  notes?: string | null
+  installments?: number | null
 }
 
 /** 'catalogo' = catálogo central (Natura), igual para todas; 'pessoal' = produtos da própria consultora. */
@@ -70,4 +78,11 @@ export interface Product {
   name: string
   price: number | null
   active: boolean
+}
+
+export type MotivoAdiar = 'proximo_mes' | 'ja_pagou'
+export interface Skip {
+  customer_id: string
+  month: string
+  reason: MotivoAdiar
 }

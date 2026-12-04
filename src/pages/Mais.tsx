@@ -53,6 +53,7 @@ export default function Mais() {
         </p>
       )}
       <div className="pilha">
+        <Link className="btn claro" to="/data-cobranca">📅 Data de cobrança</Link>
         <Link className="btn claro" to="/passar-fichas">📋 Passar fichas de papel</Link>
         <Link className="btn claro" to="/clientes/importar">📥 Importar clientes (planilha)</Link>
         <Link className="btn claro" to="/produtos">🧴 Produtos</Link>

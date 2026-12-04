@@ -6,6 +6,7 @@ import BottomNav from './components/BottomNav'
 import Login from './pages/Login'
 import NovaSenha from './pages/NovaSenha'
 import TrocarSenha from './pages/TrocarSenha'
+import DataCobranca from './pages/DataCobranca'
 import Inicio from './pages/Inicio'
 import Cobrar from './pages/Cobrar'
 import CobrarBairro from './pages/CobrarBairro'
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/clientes/importar" element={<ImportarClientes />} />
         <Route path="/nova-senha" element={<NovaSenha />} />
         <Route path="/trocar-senha" element={<TrocarSenha />} />
+        <Route path="/data-cobranca" element={<DataCobranca />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <BottomNav />

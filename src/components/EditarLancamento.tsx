@@ -25,6 +25,8 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
   const [qtd, setQtd] = useState('')
   const [data, setData] = useState('')
   const [forma, setForma] = useState<PaymentMethod | null>(null)
+  const [parcelas, setParcelas] = useState(1)
+  const [obs, setObs] = useState('')
   const [confirmarApagar, setConfirmarApagar] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -36,6 +38,8 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
     setQtd(lancamento.quantity ? String(lancamento.quantity) : '')
     setData(lancamento.occurred_on)
     setForma(lancamento.payment_method)
+    setParcelas(lancamento.installments ?? 1)
+    setObs(lancamento.notes ?? '')
     setConfirmarApagar(false)
     setErro(null)
   }, [lancamento])
@@ -57,6 +61,8 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
         quantity: ehVenda && qtd.trim() ? Number(qtd) : lancamento.quantity,
         occurred_on: data || lancamento.occurred_on,
         payment_method: ehPagamento ? forma : null,
+        ...(ehVenda ? { installments: parcelas } : {}),
+        notes: obs.trim() || null,
       })
       salvo()
     } catch (e) {
@@ -117,6 +123,19 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
               </div>
             </>
           )}
+          {ehVenda && (
+            <>
+              <label htmlFor="ed-parc">Pagamento</label>
+              <select id="ed-parc" value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
+                <option value={1}>De uma vez</option>
+                {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
+                  <option key={n} value={n}>{n}x</option>
+                ))}
+              </select>
+            </>
+          )}
+          <label htmlFor="ed-obs">Observação <span className="opcional">(opcional)</span></label>
+          <input id="ed-obs" value={obs} onChange={(e) => setObs(e.target.value)} />
           <label htmlFor="ed-data">Data</label>
           <input id="ed-data" type="date" value={data} max={todayISO()} onChange={(e) => setData(e.target.value)} />
           {erro && <p className="erro">{erro}</p>}

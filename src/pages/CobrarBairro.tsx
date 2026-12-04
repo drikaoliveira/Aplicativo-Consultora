@@ -1,17 +1,30 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { listBalances } from '../lib/api'
+import { setSkip } from '../lib/api'
 import { agruparPorBairro, chaveBairro, etiquetaDias } from '../lib/cobranca'
 import { money } from '../lib/format'
 import { addressText, hasAddress, MAX_ROUTE_STOPS, mapsRouteLink } from '../lib/links'
-import { useCarregar } from '../components/useCarregar'
+import { useCobranca } from '../components/useCobranca'
 import Topo from '../components/Topo'
 import WhatsAppBotao from '../components/WhatsAppBotao'
 
 export default function CobrarBairro() {
   const { bairro = '' } = useParams()
-  const { dados, erro, carregando } = useCarregar(listBalances)
-  const grupo = agruparPorBairro((dados ?? []).filter((c) => c.active)).find((g) => chaveBairro(g.bairro) === bairro)
+  const { dados, erro, carregando, recarregar, mes } = useCobranca()
+  const grupo = agruparPorBairro((dados?.clientes ?? []).filter((c) => c.active && !c.adiado), undefined, (c) => c.resumo.aCobrar).find(
+    (g) => chaveBairro(g.bairro) === bairro,
+  )
+  const [erroAdiar, setErroAdiar] = useState<string | null>(null)
+
+  async function adiar(id: string, motivo: 'proximo_mes' | 'ja_pagou') {
+    setErroAdiar(null)
+    try {
+      await setSkip(id, mes, motivo)
+      recarregar()
+    } catch (e) {
+      setErroAdiar(e instanceof Error ? e.message : String(e))
+    }
+  }
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set())
 
   const clientes = grupo?.clientes ?? []
@@ -32,10 +45,11 @@ export default function CobrarBairro() {
     <div className="page">
       <Topo titulo={grupo?.bairro ?? 'Bairro'} />
       {erro && <p className="erro">{erro}</p>}
+      {erroAdiar && <p className="erro">{erroAdiar}</p>}
       {carregando && <p className="carregando">Carregando…</p>}
       {grupo && (
         <p className="detalhe">
-          {clientes.length} {clientes.length === 1 ? 'cliente' : 'clientes'} · <b>{money(grupo.total)}</b> a receber. Marque quem você vai visitar e
+          {clientes.length} {clientes.length === 1 ? 'cliente' : 'clientes'} · <b>{money(grupo.total)}</b> a cobrar este mês. Marque quem você vai visitar e
           monte a rota.
         </p>
       )}
@@ -53,9 +67,15 @@ export default function CobrarBairro() {
                     <div className="nome">{c.name}</div>
                     <div className="detalhe">{hasAddress(c) ? addressText(c) : 'Sem endereço'}</div>
                   </div>
-                  <div className="direita valor-devido">{money(c.balance)}</div>
+                  <div className="direita">
+                    <div className="valor-devido">{money(c.valor)}</div>
+                    {c.valor !== c.balance && <div className="detalhe">saldo {money(c.balance)}</div>}
+                  </div>
                 </div>
                 <span className={`etiqueta ${et.cor}`}>{et.texto}</span>
+                {c.resumo.atrasado > 0 && c.resumo.atrasado < c.valor && (
+                  <span className="etiqueta vermelha" style={{ marginLeft: 6 }}>{money(c.resumo.atrasado)} atrasado</span>
+                )}
               </div>
             </label>
             <div className="linha" style={{ marginTop: 10 }}>
@@ -63,6 +83,14 @@ export default function CobrarBairro() {
               <Link className="btn verde pequeno" to={`/recebi?cliente=${c.id}`}>
                 💰 Recebi
               </Link>
+            </div>
+            <div className="linha" style={{ marginTop: 8 }}>
+              <button className="btn contorno pequeno" onClick={() => adiar(c.id, 'proximo_mes')}>
+                ⏭ Próximo mês
+              </button>
+              <button className="btn contorno pequeno" onClick={() => adiar(c.id, 'ja_pagou')}>
+                ✓ Já pagou o mês
+              </button>
             </div>
             <Link to={`/clientes/${c.id}`} className="detalhe" style={{ display: 'block', marginTop: 8 }}>
               Ver ficha ›

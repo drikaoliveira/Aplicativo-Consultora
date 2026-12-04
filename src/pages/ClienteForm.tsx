@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { addOpeningBalance, getCustomer, listBalances, saveCustomer } from '../lib/api'
 import { parseMoney, todayISO } from '../lib/format'
 import Topo from '../components/Topo'
+import CamposCobranca, { cobrancaVazia, type FormCobranca } from '../components/CamposCobranca'
 import CamposCliente, { bairrosExistentes, CHAVE_CIDADE, formVazio, type FormCliente } from '../components/CamposCliente'
 import { useCarregar } from '../components/useCarregar'
 
@@ -11,6 +12,7 @@ export default function ClienteForm() {
   const navigate = useNavigate()
   const [form, setForm] = useState<FormCliente>({ ...formVazio, city: localStorage.getItem(CHAVE_CIDADE) ?? '' })
   const [saldo, setSaldo] = useState('')
+  const [cob, setCob] = useState<FormCobranca>(cobrancaVazia)
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
   const { dados: todas } = useCarregar(listBalances)
@@ -25,6 +27,15 @@ export default function ClienteForm() {
           active: String(c.active),
         }),
       )
+    getCustomer(id)
+      .then((c) =>
+        setCob({
+          regra: c.due_rule ?? 'padrao',
+          dia: c.due_day ? String(c.due_day) : '',
+          mensal: c.monthly_amount ? String(c.monthly_amount).replace('.', ',') : '',
+        }),
+      )
+      .catch(() => {})
       .catch((e) => setErro(e.message))
   }, [id])
 
@@ -33,10 +44,19 @@ export default function ClienteForm() {
     setErro(null)
     const valorSaldo = saldo.trim() ? parseMoney(saldo) : 0
     if (valorSaldo === null || valorSaldo < 0) return setErro('O saldo inicial não parece um valor. Ex.: 150,00')
+    const dia = Number(cob.dia)
+    if (cob.regra !== 'padrao' && !(dia >= 1 && dia <= (cob.regra === 'dia' ? 31 : 22))) return setErro('Digite o dia de cobrança. Ex.: 10')
+    const mensal = cob.mensal.trim() ? parseMoney(cob.mensal) : null
+    if (cob.mensal.trim() && !(mensal && mensal > 0)) return setErro('O valor por mês não parece um valor. Ex.: 50,00')
+    const cobranca = {
+      due_rule: cob.regra === 'padrao' ? null : cob.regra,
+      due_day: cob.regra === 'padrao' ? null : dia,
+      monthly_amount: mensal,
+    } as const
     setSalvando(true)
     try {
       const { active, ...resto } = form
-      const c = await saveCustomer({ ...resto, active: active === 'true' }, id)
+      const c = await saveCustomer({ ...resto, active: active === 'true', ...cobranca }, id)
       if (!id && valorSaldo > 0) await addOpeningBalance(c.id, valorSaldo, todayISO())
       if (form.city) localStorage.setItem(CHAVE_CIDADE, form.city)
       navigate(`/clientes/${c.id}`, { replace: true })
@@ -51,6 +71,7 @@ export default function ClienteForm() {
       <Topo titulo={id ? 'Editar cliente' : 'Nova cliente'} />
       <form onSubmit={salvar}>
         <CamposCliente form={form} mudar={(k, v) => setForm((f) => ({ ...f, [k]: v }))} bairros={bairrosExistentes(todas ?? [])} />
+        <CamposCobranca form={cob} mudar={setCob} />
         {!id && (
           <>
             <label htmlFor="saldo">

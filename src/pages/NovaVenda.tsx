@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { addSale, findProductByBarcode, getBalance, recentDescriptions, saveProduct, searchProducts } from '../lib/api'
+import { addSale, getSettings, findProductByBarcode, getBalance, recentDescriptions, saveProduct, searchProducts } from '../lib/api'
 import { adicionar, carrinhoValido, descontoCarrinho, descontoItem, precoTexto, totalCarrinho, totalItem, type ItemCarrinho } from '../lib/carrinho'
-import { money, normalize, parseMoney, todayISO } from '../lib/format'
+import { dateBR, money, normalize, parseMoney, todayISO } from '../lib/format'
+import { dataCobranca, dividir, mesDe, regraDaCliente, somaMeses, type Regra } from '../lib/mensal'
 import type { CustomerBalance, Product } from '../lib/types'
 import Topo from '../components/Topo'
 import Janela from '../components/Janela'
@@ -23,6 +24,9 @@ export default function NovaVenda() {
   const [novoNome, setNovoNome] = useState('')
   const [novoPreco, setNovoPreco] = useState('')
   const [data, setData] = useState(todayISO())
+  const [parcelas, setParcelas] = useState(1)
+  const [obs, setObs] = useState('')
+  const [regraPadrao, setRegraPadrao] = useState<Regra | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -34,6 +38,7 @@ export default function NovaVenda() {
 
   useEffect(() => {
     recentDescriptions().then(setNomesUsados).catch(() => {})
+    getSettings().then(setRegraPadrao).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -99,6 +104,8 @@ export default function NovaVenda() {
         cliente.id,
         itens.map((i) => ({ product_id: i.product_id, origem: i.origem, description: i.nome, quantity: i.quantidade, amount: totalItem(i) })),
         data,
+        parcelas,
+        obs.trim() || null,
       )
       navigate(`/clientes/${cliente.id}`, { replace: true })
     } catch (e) {
@@ -214,11 +221,30 @@ export default function NovaVenda() {
             <span>Total</span>
             <span>{money(total)}</span>
           </div>
+          <label htmlFor="parcelas">Pagamento</label>
+          <select id="parcelas" value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
+            <option value={1}>De uma vez</option>
+            {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
+              <option key={n} value={n}>
+                {n}x de {money(dividir(total, n)[0])}
+              </option>
+            ))}
+          </select>
+          {regraPadrao && (
+            <p className="detalhe">
+              {parcelas > 1 ? '1ª parcela' : 'Cobrar'} em {dateBR(dataCobranca(somaMeses(mesDe(data), 1), regraDaCliente({ due_rule: cliente.due_rule ?? null, due_day: cliente.due_day ?? null }, regraPadrao)))}
+              {parcelas > 1 && `, depois todo mês até a ${parcelas}ª`}.
+            </p>
+          )}
+          <label htmlFor="obs">
+            Observação <span className="opcional">(opcional)</span>
+          </label>
+          <input id="obs" placeholder="Ex.: entregar sábado, presente da filha…" value={obs} onChange={(e) => setObs(e.target.value)} />
           <label htmlFor="data">Data da venda</label>
           <input id="data" type="date" value={data} max={todayISO()} onChange={(e) => setData(e.target.value)} />
           {erro && <p className="erro">{erro}</p>}
           <button className="btn" style={{ marginTop: 16 }} onClick={salvar} disabled={salvando}>
-            {salvando ? 'Salvando…' : `Anotar na ficha · ${money(total)}`}
+            {salvando ? 'Salvando…' : `Anotar na ficha · ${parcelas > 1 ? `${parcelas}x · ` : ''}${money(total)}`}
           </button>
         </>
       )}

@@ -1,6 +1,6 @@
 import type { CustomerInput } from '../lib/api'
 
-export type FormCliente = Required<{ [K in keyof CustomerInput]: string }>
+export type FormCliente = Required<{ [K in Exclude<keyof CustomerInput, 'due_rule' | 'due_day' | 'monthly_amount'>]: string }>
 
 export const formVazio: FormCliente = {
   name: '', phone: '', street: '', number: '', complement: '', neighborhood: '', city: '', reference: '', notes: '',

@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
-import type { Customer, CustomerBalance, Entry, Origem, PaymentMethod, Product } from './types'
+import type { Customer, CustomerBalance, Entry, MotivoAdiar, Origem, PaymentMethod, Product, Skip } from './types'
+import { REGRA_PADRAO, type Regra } from './mensal'
 
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(traduzErro(res.error.message))
@@ -18,29 +19,41 @@ export function traduzErro(msg: string): string {
   return msg
 }
 
+function normBalance(r: CustomerBalance): CustomerBalance {
+  return { ...r, balance: Number(r.balance), monthly_amount: r.monthly_amount == null ? null : Number(r.monthly_amount) }
+}
+
 /** Clientes com saldo calculado. */
 export async function listBalances(): Promise<CustomerBalance[]> {
   const rows = check(await supabase.from('customer_balances').select('*').order('name'))
-  return (rows as CustomerBalance[]).map((r) => ({ ...r, balance: Number(r.balance) }))
+  return (rows as CustomerBalance[]).map(normBalance)
 }
 
 export async function getBalance(id: string): Promise<CustomerBalance> {
   const r = check(await supabase.from('customer_balances').select('*').eq('id', id).single()) as CustomerBalance
-  return { ...r, balance: Number(r.balance) }
+  return normBalance(r)
 }
 
 export async function getCustomer(id: string): Promise<Customer> {
   return check(await supabase.from('customers').select('*').eq('id', id).single()) as Customer
 }
 
-export type CustomerInput = Omit<Customer, 'id' | 'active'> & { active?: boolean }
+type CamposCobranca = 'due_rule' | 'due_day' | 'monthly_amount'
+export type CustomerInput = Omit<Customer, 'id' | 'active' | CamposCobranca> & { active?: boolean } & Partial<Pick<Customer, CamposCobranca>>
 
 export async function saveCustomer(input: CustomerInput, id?: string): Promise<Customer> {
   const clean = Object.fromEntries(
     Object.entries(input).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v]),
   ) as Partial<Customer>
-  if (id) return check(await supabase.from('customers').update(clean).eq('id', id).select().single()) as Customer
-  return check(await supabase.from('customers').insert(clean).select().single()) as Customer
+  const enviar = (dados: Partial<Customer>) =>
+    id ? supabase.from('customers').update(dados).eq('id', id).select().single() : supabase.from('customers').insert(dados).select().single()
+  let res = await enviar(clean)
+  if (res.error && /due_rule|due_day|monthly_amount/.test(res.error.message)) {
+    // banco ainda sem a atualização 0004: salva sem os campos de cobrança
+    const { due_rule: _r, due_day: _d, monthly_amount: _m, ...semCobranca } = clean
+    res = await enviar(semCobranca)
+  }
+  return check(res) as Customer
 }
 
 /** Antes da atualização 0003 do banco, a coluna deleted_at não existe: tenta sem o filtro. */
@@ -65,7 +78,7 @@ export interface SaleItem {
   amount: number // valor total da linha
 }
 
-export async function addSale(customerId: string, items: SaleItem[], occurredOn: string): Promise<void> {
+export async function addSale(customerId: string, items: SaleItem[], occurredOn: string, installments = 1, notes: string | null = null): Promise<void> {
   const group = crypto.randomUUID()
   check(
     await supabase.from('entries').insert(
@@ -79,6 +92,8 @@ export async function addSale(customerId: string, items: SaleItem[], occurredOn:
         amount: i.amount,
         sale_group: group,
         occurred_on: occurredOn,
+        ...(installments > 1 ? { installments } : {}),
+        ...(notes ? { notes } : {}),
       })),
     ),
   )
@@ -115,6 +130,8 @@ export async function addOpeningBalance(customerId: string, amount: number, occu
 }
 
 export interface EntryEdit {
+  installments?: number
+  notes?: string | null
   amount: number
   description: string
   quantity: number | null
@@ -275,4 +292,39 @@ export async function exportAll(): Promise<{ customers: Customer[]; entries: Ent
   const customers = check(await supabase.from('customers').select('*').order('name')) as Customer[]
   const entries = check(await supabase.from('entries').select('*').order('occurred_on').order('created_at')) as Entry[]
   return { customers, entries }
+}
+
+// ------------------------------------------------------------- cobrança mensal
+
+export async function listAllEntries(): Promise<Entry[]> {
+  const base = () => supabase.from('entries').select('*').order('occurred_on').order('created_at')
+  let res = await base().is('deleted_at', null)
+  if (semColunaApagado(res.error)) res = await base()
+  const rows = check(res) as Entry[]
+  return rows.map((e) => ({ ...e, amount: Number(e.amount), delta: Number(e.delta) }))
+}
+
+/** Regra padrão da consultora; se a tabela ainda não existe (antes da 0004), usa 5º dia útil. */
+export async function getSettings(): Promise<Regra> {
+  const res = await supabase.from('consultant_settings').select('due_rule, due_day').maybeSingle()
+  if (res.error || !res.data) return REGRA_PADRAO
+  return { rule: res.data.due_rule, day: res.data.due_day }
+}
+
+export async function saveSettings(r: Regra): Promise<void> {
+  check(await supabase.from('consultant_settings').upsert({ due_rule: r.rule, due_day: r.day, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }))
+}
+
+export async function listSkips(month: string): Promise<Skip[]> {
+  const res = await supabase.from('collection_skips').select('customer_id, month, reason').eq('month', month)
+  if (res.error) return []
+  return res.data as Skip[]
+}
+
+export async function setSkip(customerId: string, month: string, reason: MotivoAdiar): Promise<void> {
+  check(await supabase.from('collection_skips').upsert({ customer_id: customerId, month, reason }, { onConflict: 'customer_id,month' }))
+}
+
+export async function removeSkip(customerId: string, month: string): Promise<void> {
+  check(await supabase.from('collection_skips').delete().eq('customer_id', customerId).eq('month', month))
 }

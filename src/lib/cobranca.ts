@@ -3,9 +3,9 @@ import type { CustomerBalance } from './types'
 
 export const SEM_BAIRRO = 'Sem bairro'
 
-export interface GrupoBairro {
+export interface GrupoBairro<T extends CustomerBalance = CustomerBalance> {
   bairro: string
-  clientes: (CustomerBalance & { dias: number })[]
+  clientes: (T & { dias: number; valor: number })[]
   total: number
 }
 
@@ -15,16 +15,17 @@ export function chaveBairro(b: string | null | undefined): string {
 }
 
 /** Agrupa clientes com saldo por bairro; dentro do bairro, quem está há mais tempo sem pagar vem primeiro. */
-export function agruparPorBairro(lista: CustomerBalance[], hoje?: string): GrupoBairro[] {
-  const grupos = new Map<string, GrupoBairro>()
+export function agruparPorBairro<T extends CustomerBalance>(lista: T[], hoje?: string, valorDe: (c: T) => number = (c) => c.balance): GrupoBairro<T>[] {
+  const grupos = new Map<string, GrupoBairro<T>>()
   for (const c of lista) {
-    if (!(c.balance > 0)) continue
+    const valor = valorDe(c)
+    if (!(valor > 0)) continue
     const k = chaveBairro(c.neighborhood)
     const nome = c.neighborhood?.trim() || SEM_BAIRRO
     const g = grupos.get(k) ?? { bairro: nome, clientes: [], total: 0 }
     const dias = daysBetween(c.last_payment_on ?? c.first_debit_on, hoje) ?? 0
-    g.clientes.push({ ...c, dias })
-    g.total += c.balance
+    g.clientes.push({ ...c, dias, valor })
+    g.total += valor
     grupos.set(k, g)
   }
   for (const g of grupos.values()) {
