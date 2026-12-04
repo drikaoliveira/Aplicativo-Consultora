@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cronograma, dataCobranca, dividir, resumoDoMes, somaMeses } from '../src/lib/mensal'
+import { cronograma, dataCobranca, dividir, mesmoDiaDepois, resumoDoMes, somaMeses } from '../src/lib/mensal'
 import type { Entry } from '../src/lib/types'
 
 const E = (id: string, kind: Entry['kind'], amount: number, occurred_on: string, installments = 1, description = 'x') => ({
@@ -50,5 +50,19 @@ describe('valor do mês', () => {
   it('nunca cobra mais que o saldo', () => {
     const es = [E('1', 'venda', 100, '2026-11-01'), E('2', 'pagamento', 150, '2026-11-02')]
     expect(resumoDoMes(es, cli(-50), P, '2026-12').aCobrar).toBe(0)
+  })
+})
+
+describe('vencimento editado', () => {
+  it('1ª parcela na data escolhida e as seguintes no mesmo dia', () => {
+    const es = [{ ...E('1', 'venda', 240, '2026-12-03', 3), first_due_on: '2026-12-20' }]
+    expect(cronograma(es, cli(240), P).map((x) => x.data)).toEqual(['2026-12-20', '2027-01-20', '2027-02-20'])
+    expect(resumoDoMes(es, cli(240), P, '2026-12').aCobrar).toBe(80)
+    expect(mesmoDiaDepois('2027-01-31', 1)).toBe('2027-02-28')
+  })
+  it('saldo anterior com vencimento escolhido', () => {
+    const es = [{ ...E('1', 'saldo_anterior', 300, '2026-11-23'), first_due_on: '2027-02-10' }]
+    expect(resumoDoMes(es, cli(300), P, '2027-01').aCobrar).toBe(0)
+    expect(resumoDoMes(es, cli(300), P, '2027-02').aCobrar).toBe(300)
   })
 })

@@ -19,7 +19,17 @@ export function validarEdicao(valor: string, descricao: string, qtd: string, ehV
  * Janela para editar ou apagar um lançamento da ficha.
  * O saldo se ajusta sozinho (é calculado); o valor antigo fica guardado no histórico do banco.
  */
-export default function EditarLancamento({ lancamento, fechar, salvo }: { lancamento: Entry | null; fechar: () => void; salvo: () => void }) {
+export default function EditarLancamento({
+  lancamento,
+  fechar,
+  salvo,
+  vencimentoPadraoDe,
+}: {
+  lancamento: Entry | null
+  fechar: () => void
+  salvo: () => void
+  vencimentoPadraoDe?: (occurredOn: string) => string
+}) {
   const [valor, setValor] = useState('')
   const [descricao, setDescricao] = useState('')
   const [qtd, setQtd] = useState('')
@@ -27,6 +37,7 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
   const [forma, setForma] = useState<PaymentMethod | null>(null)
   const [parcelas, setParcelas] = useState(1)
   const [obs, setObs] = useState('')
+  const [venc, setVenc] = useState('')
   const [confirmarApagar, setConfirmarApagar] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -40,6 +51,7 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
     setForma(lancamento.payment_method)
     setParcelas(lancamento.installments ?? 1)
     setObs(lancamento.notes ?? '')
+    setVenc(lancamento.first_due_on ?? '')
     setConfirmarApagar(false)
     setErro(null)
   }, [lancamento])
@@ -47,6 +59,8 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
   if (!lancamento) return null
   const ehVenda = lancamento.kind === 'venda'
   const ehPagamento = lancamento.kind === 'pagamento'
+  const temVencimento = !ehPagamento
+  const vencPadrao = vencimentoPadraoDe ? vencimentoPadraoDe(data || lancamento.occurred_on) : ''
 
   async function salvar() {
     if (!lancamento) return
@@ -63,6 +77,7 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
         payment_method: ehPagamento ? forma : null,
         ...(ehVenda ? { installments: parcelas } : {}),
         notes: obs.trim() || null,
+        ...(temVencimento && (venc || lancamento.first_due_on) ? { first_due_on: venc && venc !== vencPadrao ? venc : null } : {}),
       })
       salvo()
     } catch (e) {
@@ -132,6 +147,13 @@ export default function EditarLancamento({ lancamento, fechar, salvo }: { lancam
                   <option key={n} value={n}>{n}x</option>
                 ))}
               </select>
+            </>
+          )}
+          {temVencimento && (
+            <>
+              <label htmlFor="ed-venc">Vencimento{ehVenda && parcelas > 1 ? ' da 1ª parcela' : ''}</label>
+              <input id="ed-venc" type="date" value={venc || vencPadrao} onChange={(e) => setVenc(e.target.value)} />
+              {(!venc || venc === vencPadrao) && vencPadrao && <p className="detalhe">Padrão: data de cobrança do mês seguinte.</p>}
             </>
           )}
           <label htmlFor="ed-obs">Observação <span className="opcional">(opcional)</span></label>

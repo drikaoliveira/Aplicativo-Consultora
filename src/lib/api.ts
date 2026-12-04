@@ -78,7 +78,7 @@ export interface SaleItem {
   amount: number // valor total da linha
 }
 
-export async function addSale(customerId: string, items: SaleItem[], occurredOn: string, installments = 1, notes: string | null = null): Promise<void> {
+export async function addSale(customerId: string, items: SaleItem[], occurredOn: string, installments = 1, notes: string | null = null, firstDueOn: string | null = null): Promise<void> {
   const group = crypto.randomUUID()
   check(
     await supabase.from('entries').insert(
@@ -94,6 +94,7 @@ export async function addSale(customerId: string, items: SaleItem[], occurredOn:
         occurred_on: occurredOn,
         ...(installments > 1 ? { installments } : {}),
         ...(notes ? { notes } : {}),
+        ...(firstDueOn ? { first_due_on: firstDueOn } : {}),
       })),
     ),
   )
@@ -130,6 +131,7 @@ export async function addOpeningBalance(customerId: string, amount: number, occu
 }
 
 export interface EntryEdit {
+  first_due_on?: string | null
   installments?: number
   notes?: string | null
   amount: number

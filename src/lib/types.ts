@@ -64,6 +64,7 @@ export interface Entry {
   edited_at?: string | null
   notes?: string | null
   installments?: number | null
+  first_due_on?: string | null
 }
 
 /** 'catalogo' = catálogo central (Natura), igual para todas; 'pessoal' = produtos da própria consultora. */

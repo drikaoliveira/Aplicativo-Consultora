@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { addOpeningBalance, getBalance, getCustomer, getSettings, listEntries, listSkips, removeSkip, setSkip } from '../lib/api'
-import { descreverRegra, mesDe, nomeDoMes, regraDaCliente, resumoDoMes, somaMeses } from '../lib/mensal'
+import { descreverRegra, mesDe, nomeDoMes, regraDaCliente, resumoDoMes, somaMeses, vencimentoPadrao } from '../lib/mensal'
 import { dateBR, money, parseMoney, todayISO } from '../lib/format'
 import { addressText, hasAddress, mapsSearchLink } from '../lib/links'
 import { PAYMENT_LABEL, type Entry } from '../lib/types'
@@ -181,6 +181,7 @@ export default function Ficha() {
                 <td>{l.quantity ? <b>{l.quantity} </b> : null}{historico(l)}
                   {l.installments && l.installments > 1 ? <span className="etiqueta amarela" style={{ marginLeft: 4 }}>{l.installments}x</span> : null}
                   {l.edited_at ? <span className="detalhe"> ✎</span> : null}
+                  {l.first_due_on ? <div className="detalhe">vence {dateBR(l.first_due_on)}</div> : null}
                   {l.notes ? <div className="detalhe">📝 {l.notes}</div> : null}
                 </td>
                 <td className="num debito">{l.delta > 0 ? money(l.amount).replace('R$ ', '') : ''}</td>
@@ -197,6 +198,7 @@ export default function Ficha() {
       <EditarLancamento
         lancamento={editar}
         fechar={() => setEditar(null)}
+        vencimentoPadraoDe={(d) => vencimentoPadrao(d, regra)}
         salvo={() => {
           setEditar(null)
           recarregar()

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { addSale, getSettings, findProductByBarcode, getBalance, recentDescriptions, saveProduct, searchProducts } from '../lib/api'
 import { adicionar, carrinhoValido, descontoCarrinho, descontoItem, precoTexto, totalCarrinho, totalItem, type ItemCarrinho } from '../lib/carrinho'
 import { dateBR, money, normalize, parseMoney, todayISO } from '../lib/format'
-import { dataCobranca, dividir, mesDe, regraDaCliente, somaMeses, type Regra } from '../lib/mensal'
+import { dividir, regraDaCliente, vencimentoPadrao, type Regra } from '../lib/mensal'
 import type { CustomerBalance, Product } from '../lib/types'
 import Topo from '../components/Topo'
 import Janela from '../components/Janela'
@@ -26,6 +26,7 @@ export default function NovaVenda() {
   const [data, setData] = useState(todayISO())
   const [parcelas, setParcelas] = useState(1)
   const [maisOpcoes, setMaisOpcoes] = useState(false)
+  const [vencimento, setVencimento] = useState('') // vazio = padrão
   const [obs, setObs] = useState('')
   const [regraPadrao, setRegraPadrao] = useState<Regra | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -107,6 +108,7 @@ export default function NovaVenda() {
         data,
         parcelas,
         obs.trim() || null,
+        vencimento && vencimento !== vencPadrao ? vencimento : null,
       )
       navigate(`/clientes/${cliente.id}`, { replace: true })
     } catch (e) {
@@ -125,6 +127,9 @@ export default function NovaVenda() {
     )
   }
 
+  const vencPadrao = regraPadrao
+    ? vencimentoPadrao(data, regraDaCliente({ due_rule: cliente.due_rule ?? null, due_day: cliente.due_day ?? null }, regraPadrao))
+    : ''
   const t = normalize(busca)
   const sugestoesNomes = t.length >= 2 ? nomesUsados.filter((n) => normalize(n).includes(t) && !achados.some((p) => p.name === n)).slice(0, 5) : []
   const total = totalCarrinho(itens)
@@ -222,15 +227,15 @@ export default function NovaVenda() {
             <span>Total</span>
             <span>{money(total)}</span>
           </div>
-          {regraPadrao && (
+          {vencPadrao && (
             <p className="detalhe">
-              {parcelas > 1 ? '1ª parcela' : 'Cobrar'} em {dateBR(dataCobranca(somaMeses(mesDe(data), 1), regraDaCliente({ due_rule: cliente.due_rule ?? null, due_day: cliente.due_day ?? null }, regraPadrao)))}
+              {parcelas > 1 ? '1ª parcela' : 'Cobrar'} em {dateBR(vencimento || vencPadrao)}
               {parcelas > 1 && `, depois todo mês até a ${parcelas}ª`}.
             </p>
           )}
           {!maisOpcoes ? (
             <button className="btn contorno pequeno" onClick={() => setMaisOpcoes(true)}>
-              ➕ Parcelar, observação ou outra data
+              ➕ Parcelar, vencimento, observação ou data
             </button>
           ) : (
             <>
@@ -243,6 +248,8 @@ export default function NovaVenda() {
                   </option>
                 ))}
               </select>
+              <label htmlFor="venc">Vencimento {parcelas > 1 ? 'da 1ª parcela' : ''}</label>
+              <input id="venc" type="date" value={vencimento || vencPadrao} min={data} onChange={(e) => setVencimento(e.target.value)} />
               <label htmlFor="obs">
                 Observação <span className="opcional">(opcional)</span>
               </label>

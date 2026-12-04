@@ -81,6 +81,18 @@ export interface Vencimento {
 
 type EntryCalc = Pick<Entry, 'id' | 'kind' | 'amount' | 'delta' | 'occurred_on' | 'description' | 'reverses_entry_id'> & {
   installments?: number | null
+  first_due_on?: string | null
+}
+
+/** Mesmo dia do mês, n meses depois (ajusta para o último dia quando o mês é mais curto). */
+export function mesmoDiaDepois(dataISO: string, n: number): string {
+  const mes = somaMeses(mesDe(dataISO), n)
+  return dataCobranca(mes, { rule: 'dia', day: Number(dataISO.slice(8, 10)) })
+}
+
+/** Data de vencimento padrão de um lançamento (1ª parcela): data de cobrança do mês seguinte. */
+export function vencimentoPadrao(occurredOn: string, regra: Regra): string {
+  return dataCobranca(somaMeses(mesDe(occurredOn), 1), regra)
 }
 
 /** Primeira data de cobrança >= a data informada. */
@@ -99,24 +111,28 @@ export function cronograma(entries: EntryCalc[], cliente: ClienteCobranca, regra
       const partes = dividir(e.amount, n)
       const primeiro = somaMeses(mesDe(e.occurred_on), 1)
       partes.forEach((v, i) =>
-        out.push({ data: dataCobranca(somaMeses(primeiro, i), regra), valor: v, descricao: n > 1 ? `${e.description} (${i + 1}/${n})` : e.description }),
+        out.push({
+          data: e.first_due_on ? mesmoDiaDepois(e.first_due_on, i) : dataCobranca(somaMeses(primeiro, i), regra),
+          valor: v,
+          descricao: n > 1 ? `${e.description} (${i + 1}/${n})` : e.description,
+        }),
       )
     } else if (e.kind === 'saldo_anterior') {
       const mensal = cliente.monthly_amount
       if (mensal && mensal > 0 && mensal < e.amount) {
         let resta = e.amount
-        let data = proximaCobranca(e.occurred_on, regra)
+        let data = e.first_due_on ?? proximaCobranca(e.occurred_on, regra)
         let i = 1
         while (resta > 0.004 && i <= 240) {
           const v = cent(Math.min(mensal, resta))
           out.push({ data, valor: v, descricao: `Saldo anterior (parte ${i})` })
           resta = cent(resta - v)
-          data = dataCobranca(somaMeses(mesDe(data), 1), regra)
+          data = e.first_due_on ? mesmoDiaDepois(e.first_due_on, i) : dataCobranca(somaMeses(mesDe(data), 1), regra)
           i++
         }
       } else {
         // padrão: uma parcela só, na data de cobrança do mês seguinte
-        out.push({ data: dataCobranca(somaMeses(mesDe(e.occurred_on), 1), regra), valor: e.amount, descricao: 'Saldo anterior' })
+        out.push({ data: e.first_due_on ?? vencimentoPadrao(e.occurred_on, regra), valor: e.amount, descricao: 'Saldo anterior' })
       }
     } else if (e.kind === 'estorno' && e.delta > 0) {
       // correção antiga de um pagamento: volta a dever na hora
